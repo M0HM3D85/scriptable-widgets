@@ -4,6 +4,8 @@
 // سيارتي — الوثائق والزيت والمخالفات. البيانات في iCloud (my-car.json) وتُعدّل من داخل التطبيق.
 // صورة السيارة والشعار يختارهما المستخدم من شاشة البيانات (my-car-car.png و my-car-logo.png).
 const RED = "#EB0A1E", INK = "#F5F4F0", MUT = 0.55, GRN = "#4ADE80", AMB = "#F5B84B", BAD = "#FF5A5F";
+const VERSION = "1.1.0";
+const REPO_RAW = "https://raw.githubusercontent.com/M0HM3D85/scriptable-widgets/main/my-car/";
 const DAY = 864e5, FILE = "my-car.json", THREAD = "my-car", CAR_FILE = "my-car-car.png", LOGO_FILE = "my-car-logo.png";
 const GM = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 const HM = ["محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"];
@@ -67,6 +69,29 @@ async function load() {
 }
 function merge(a, b) { const o = { ...a }; for (const k of Object.keys(b)) o[k] = a[k] && typeof a[k] === "object" && !Array.isArray(a[k]) && b[k] && typeof b[k] === "object" ? merge(a[k], b[k]) : b[k]; return o; }
 function save(s) { FM.writeString(PATH, JSON.stringify(s)); }
+
+// ---------------- التحديثات (من GitHub مرة في اليوم) ----------------
+function newer(a, b) { const x = String(a || "").split(".").map(Number), y = String(b || "").split(".").map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; }
+const hasUpdate = (s) => !!(s.upd && newer(s.upd.latest, VERSION));
+async function checkUpdate(s, force) {
+  if (!force && s.upd && Date.now() - (s.upd.at || 0) < DAY) return false;
+  try {
+    const r = new Request(REPO_RAW + "version.json"); r.timeoutInterval = 6;
+    const j = await r.loadJSON();
+    s.upd = { at: Date.now(), latest: String(j.version || ""), notes: String(j.notes || "").slice(0, 300) };
+  } catch (e) { s.upd = { ...(s.upd || {}), at: Date.now() }; }
+  return true;
+}
+async function installUpdate(s) {
+  const r = new Request(REPO_RAW + encodeURIComponent("سيارتي") + ".js"); r.timeoutInterval = 20;
+  const code = await r.loadString();
+  const m = code.match(/const VERSION = "([\d.]+)"/);
+  if (!m || code.length < 20000 || !code.includes("Script.setWidget")) throw new Error("الملف الذي وصل غير صالح");
+  const fm = FileManager.iCloud(), path = fm.joinPath(fm.documentsDirectory(), Script.name() + ".js");
+  fm.writeString(path, code);
+  s.upd = { at: Date.now(), latest: m[1], notes: "" }; save(s);
+  return m[1];
+}
 
 // ---------------- النموذج ----------------
 const col = (d) => (d < 0 ? BAD : d <= 14 ? BAD : d <= 60 ? AMB : GRN);
@@ -209,6 +234,12 @@ function band(g, s, { h = 30, title = "سيارتي", fs = 12, info = "", tabs =
   else carGlyph(g, g.bw - 14 - lw, (h - lh) / 2, lw, lh);
   g.t(title, g.bw - 14 - lw - 6 - 80, (h - fs * 1.35) / 2, 80, fs, { bold: true, color: "#FFFFFF" });
   eye(g, 12, (h - 22) / 2, s.ui.hide, h);
+  if (hasUpdate(s) && g.bw > 200) {
+    const tw = estW(title, fs, true), bx = g.bw - 14 - lw - 6 - tw - 8 - 50;
+    g.rr(bx, (h - 17) / 2, 50, 17, 8, "#FFFFFF", 1);
+    g.t("تحديث ⬇", bx, (h - 17) / 2 + 3, 50, 9.5, { bold: true, color: BAND, align: "center" });
+    g.hit(bx, 0, 50, h, "edit-update");
+  }
   if (tabs) {
     const pill = (x, label, on, id) => {
       g.rr(x, (h - 20) / 2, 52, 20, 7, on ? "#FFFFFF" : "#FFFFFF", on ? 1 : 0.18);
@@ -634,7 +665,7 @@ function editorHTML(s, focus, msg) {
     <div class="row2"><input class="lp" placeholder="المكان" value="${esc(l.place)}"><input class="lc" placeholder="التكلفة" inputmode="decimal" value="${esc(l.cost)}"></div>
     <input class="ld" type="hidden" value="${esc(l.d)}"><input class="lk" type="hidden" value="${esc(l.km)}"><input class="lt" type="hidden" value="${esc(l.t)}"></div>`).join("");
   const odoRows = R.slice(0, 6).map((r) => `<div class="od" data-d="${esc(r.d)}" data-k="${r.km}"><span>${esc(r.d)}</span><b>${Number(r.km).toLocaleString("en-US")} كم</b><a href="#" onclick="this.closest('.od').remove();return false">حذف</a></div>`).join("");
-  return `<!doctype html><html dir="rtl"><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><style>
+  return `<!doctype html><html dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><style>
 *{box-sizing:border-box}body{margin:0;font-family:-apple-system,system-ui;background:#0b0c0e;color:#F5F4F0;padding-bottom:110px}
 .hd{background:${s.car.band || RED};color:#fff;padding:16px 18px 12px;font-size:20px;font-weight:700;position:sticky;top:0;z-index:2}.hd small{display:block;font-size:12px;opacity:.85;font-weight:400}
 h3{font-size:13px;color:rgba(245,244,240,.55);margin:18px 18px 6px;font-weight:600}.g{background:#1a1c20;border-radius:14px;margin:0 12px;padding:2px 0}
@@ -663,8 +694,11 @@ a{color:${BAD};text-decoration:none;font-size:13px}
 .diff{text-align:center;font-size:13px;color:rgba(245,244,240,.6);margin:10px 14px}.diff b{color:#F5F4F0}
 .pk{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.06)}.pk:last-child{border-bottom:0}.pk span{flex:1;font-size:15px}.pk small{display:block;font-size:11.5px;opacity:.55}
 .b{background:rgba(255,255,255,.1);color:#fff;border-radius:9px;padding:7px 10px;font-size:13px}
-</style></head><body><div class="hd">بيانات سيارتي<small>${esc(s.car.name)} · ${esc(s.car.sub)}</small></div>
+.upd{background:rgba(96,165,250,.14);border:1px solid rgba(96,165,250,.35);margin:12px;border-radius:14px;padding:12px 14px;font-size:14px}.upd small{display:block;opacity:.65;font-size:12px;margin-top:4px}.upd a{display:block;text-align:center;background:#3B82F6;color:#fff;border-radius:11px;padding:11px;margin-top:10px;font-weight:700;text-decoration:none}
+.ver{text-align:center;font-size:12px;opacity:.45;margin:18px 0 30px}.ver a{color:inherit}
+</style></head><body><div class="hd">بيانات سيارتي<small>${esc([s.car.name, s.car.sub].filter(Boolean).join(" · "))}</small></div>
 ${msg ? `<div class="msg">${esc(msg)}</div>` : ""}
+${hasUpdate(s) ? `<div class="upd"><b>يوجد إصدار جديد ${esc(s.upd.latest)}</b>${s.upd.notes ? `<small>${esc(s.upd.notes)}</small>` : ""}<a href="car://update">تحديث الآن</a><small>بياناتك تبقى كما هي.</small></div>` : ""}
 <h3>عداد المسافة</h3><div class="g odo">
 <div class="sw"><a href="#" id="swM" onclick="return mode('mech')">قديم</a><a href="#" id="swD" onclick="return mode('digital')">حديث</a></div>
 <div id="mech"><div class="drums">${Array.from({ length: 6 }, (_, i) => `<div class="dc"><a href="#" class="ar" onclick="return bump(${i},1)">▲</a><div class="dr${i === 5 ? " last" : ""}" id="dr${i}" data-i="${i}">${Array.from({ length: 30 }, (_, j) => `<div>${j % 10}</div>`).join("")}</div><a href="#" class="ar" onclick="return bump(${i},-1)">▼</a></div>`).join("")}<span class="kmu">km</span></div>
@@ -690,6 +724,7 @@ ${f("انتهاء رخصة القيادة", "licE", D.license.end)}${sel("مدة
 <div class="pk"><span>الشعار<small>${hasLogo ? "✓ محفوظ" : "أيقونة سيارة حاليًا"}</small></span><a class="b" href="#" onclick="return pick('logo','files')">من الملفات</a><a class="b" href="#" onclick="return pick('logo','photos')">من الصور</a>${hasLogo ? `<a href="#" onclick="return pick('logo','remove')">إزالة</a>` : ""}</div></div>
 <div class="note">الأفضل صورة مفرّغة (PNG): اضغط مطولًا على السيارة في تطبيق الصور، ثم «مشاركة» ← «حفظ في الملفات». احفظ بياناتك أولًا قبل اختيار الصور.</div>
 <div class="sv"><button onclick="go()">حفظ</button></div>
+<div class="ver">سيارتي ${VERSION} · <a href="car://check">التحقق من التحديثات</a></div>
 <script>
 const $=id=>document.getElementById(id);
 const PL=${JSON.stringify(PL)};function autoEn(){$('pE').value=[...$('pA').value.replace(/[\\sـ]/g,'')].map(c=>PL[c]||'').reverse().join('')}
@@ -754,6 +789,15 @@ async function editor(s, focus) {
       pickImage(which, src).then((m) => wv.loadHTML(editorHTML(s, "", m))).catch((e) => wv.loadHTML(editorHTML(s, "", "تعذر اختيار الصورة: " + e)));
       return false;
     }
+    if (u === "car://update") {
+      wv.loadHTML(editorHTML(s, "", "جارٍ التحديث…"));
+      installUpdate(s).then((v) => wv.loadHTML(editorHTML(s, "", `✓ تم التحديث إلى ${v} · أغلق هذه الشاشة وافتح السكربت من جديد`))).catch((e) => wv.loadHTML(editorHTML(s, "", "تعذر التحديث: " + (e.message || e))));
+      return false;
+    }
+    if (u === "car://check") {
+      checkUpdate(s, true).then(() => { save(s); wv.loadHTML(editorHTML(s, "", hasUpdate(s) ? "" : s.upd && s.upd.latest ? `✓ لديك آخر إصدار (${VERSION})` : "تعذر الاتصال · حاول لاحقًا")); });
+      return false;
+    }
     if (!u.startsWith("car://save/")) return true;
     try { applyEdit(s, JSON.parse(decodeURIComponent(u.slice(11)))); save(s); wv.loadHTML(editorHTML(s, "", "✓ تم الحفظ · سيتحدث الويدجت خلال لحظات")); }
     catch (e) { wv.loadHTML(editorHTML(s, "", "تعذر الحفظ: " + e)); }
@@ -770,6 +814,7 @@ if (typeof config !== "undefined") {
   await preload();
   const id = args.widgetAction && args.widgetAction.id;
   if (id && handle(s, id, today)) save(s);
+  if (!id && await checkUpdate(s, false)) save(s);
   if (config.runsInWidget) {
     Script.setWidget(build(config.widgetFamily, s, today));
     try { await notify(s, today); } catch (e) {}
