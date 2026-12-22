@@ -4,7 +4,7 @@
 // سيارتي — الوثائق والزيت والمخالفات. البيانات في iCloud (my-car.json) وتُعدّل من داخل التطبيق.
 // صورة السيارة والشعار يختارهما المستخدم من شاشة البيانات (my-car-car.png و my-car-logo.png).
 const RED = "#EB0A1E", INK = "#F5F4F0", MUT = 0.55, GRN = "#4ADE80", AMB = "#F5B84B", BAD = "#FF5A5F";
-const VERSION = "2.3.3";
+const VERSION = "2.3.4";
 // النسخة الخاصة تتحدّث عبر المزامنة من GitHub؛ العامة تتحدّث ذاتيًا (build_public.py يبدّل السطر التالي)
 const PROFILE = "generic", SELF_UPDATE = true;
 const REPO_RAW = "https://raw.githubusercontent.com/M0HM3D85/scriptable-widgets/main/my-car/";
@@ -1122,7 +1122,7 @@ const $=id=>document.getElementById(id);
 const PL=${JSON.stringify(PL)};function autoEn(){$('pE').value=[...$('pA').value.replace(/[\\sـ]/g,'')].map(c=>PL[c]||'').reverse().join('')}
 const PREV=${R.length ? R[0].km : "null"};let ODO=${R.length ? R[0].km : 0},TOUCH=false,MODE='${s.car.odoStyle === "digital" ? "digital" : "mech"}';
 const fmt=n=>Number(n).toLocaleString('en-US');
-function setOdo(n,touch){ODO=Math.max(0,Math.min(9999999,Math.round(n)||0));if(touch)TOUCH=true;$('odoKm').value=TOUCH?ODO:'';$('lcdv').textContent=fmt(ODO);
+function setOdo(n,touch){ODO=Math.max(0,Math.min(9999999,Math.round(n)||0));if(touch)TOUCH=true;$('odoKm').value=TOUCH&&ODO!==PREV?ODO:'';$('lcdv').textContent=fmt(ODO);
  $('diff').innerHTML=!TOUCH?(PREV!=null?'القراءة الحالية '+fmt(PREV)+' كم · غيّرها لإضافة قراءة جديدة':'أدخل قراءة العداد'):(PREV!=null?'القراءة السابقة '+fmt(PREV)+' · الفرق <b>'+(ODO-PREV>=0?'+':'')+fmt(ODO-PREV)+' كم</b>':'القراءة الجديدة <b>'+fmt(ODO)+' كم</b>')}
 function drumsFrom(n){const d=String(n).padStart(6,'0').slice(-6);for(let i=0;i<6;i++){const e=$('dr'+i);e.dataset.lock=1;e.scrollTop=(10+ +d[i])*50;setTimeout(()=>e.dataset.lock=0,80)}}
 function readDrums(){let v='';for(let i=0;i<6;i++){const e=$('dr'+i);v+=Math.round(e.scrollTop/50)%10}return +v}
@@ -1152,7 +1152,8 @@ ${focus === "odo" ? "window.scrollTo(0,0)" : ["svc", "info", "fuel"].includes(fo
 function applyEdit(s, o) {
   const ok = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || "");
   s.odo = (o.odo || []).filter((r) => ok(r.d) && isFinite(r.km));
-  if (o.odoKm != null && o.odoKm > 0) { s.odo = s.odo.filter((r) => r.d !== (ok(o.odoD) ? o.odoD : iso(new Date()))); s.odo.push({ d: ok(o.odoD) ? o.odoD : iso(new Date()), km: o.odoKm }); }
+  const lastKm = s.odo.length ? Math.max(...s.odo.map((r) => +r.km)) : null;
+  if (o.odoKm != null && o.odoKm > 0 && o.odoKm !== lastKm) { s.odo = s.odo.filter((r) => r.d !== (ok(o.odoD) ? o.odoD : iso(new Date()))); s.odo.push({ d: ok(o.odoD) ? o.odoD : iso(new Date()), km: o.odoKm }); }
   for (const [k, v] of Object.entries(o.svc || {})) {
     if (v.lastKm != null && v.lastKm >= 0) s.svc[k] = { lastKm: v.lastKm, lastDate: ok(v.lastDate) ? v.lastDate : null };
     else delete s.svc[k];
