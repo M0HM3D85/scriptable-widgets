@@ -4,7 +4,7 @@
 // سيارتي — الوثائق والزيت والمخالفات. البيانات في iCloud (my-car.json) وتُعدّل من داخل التطبيق.
 // صورة السيارة والشعار يختارهما المستخدم من شاشة البيانات (my-car-car.png و my-car-logo.png).
 const RED = "#EB0A1E", INK = "#F5F4F0", MUT = 0.55, GRN = "#4ADE80", AMB = "#F5B84B", BAD = "#FF5A5F";
-const VERSION = "2.3.4";
+const VERSION = "2.3.5";
 // النسخة الخاصة تتحدّث عبر المزامنة من GitHub؛ العامة تتحدّث ذاتيًا (build_public.py يبدّل السطر التالي)
 const PROFILE = "generic", SELF_UPDATE = true;
 const REPO_RAW = "https://raw.githubusercontent.com/M0HM3D85/scriptable-widgets/main/my-car/";
@@ -279,7 +279,8 @@ function recordFuel(s, o, today) {
   const t = FUELS[o.type] ? o.type : s.fuelType || "91";
   const km = Math.round(+o.km), price = +o.price || priceOf(s, t);
   let L = +o.L; if (!(L > 0) && +o.amount > 0 && price) L = +o.amount / price;
-  if (!(km > 0) || !(L > 0)) return "أدخل العداد وعدد اللترات أو المبلغ";
+  if (!(km > 0)) return "اكتب قراءة العداد عند التعبئة";
+  if (!(L > 0)) return "اكتب عدد اللترات أو المبلغ";
   if (L > 200) return "عدد اللترات غير منطقي";
   const d = /^\d{4}-\d{2}-\d{2}$/.test(o.d || "") ? o.d : iso(today);
   // العداد يجب أن يتقدّم عن آخر قراءة وآخر تعبئة قبل هذا التاريخ
@@ -1081,11 +1082,11 @@ ${odoRows ? `<div class="note">آخر القراءات</div><div class="g" id="o
 <h3 id="fuel">البنزين${FU.kml ? ` · ${kmlTxt(FU.kml)} كم/لتر` : ""}</h3>${msg && focus === "fuel" ? `<div class="msg">${esc(msg)}</div>` : ""}
 <div class="g">
 ${f("التاريخ", "fD", today)}
-${f("العداد عند التعبئة", "fK", "", "number", M.cur ? `placeholder="آخر قراءة ${num(M.cur.km)}"` : "")}
+${f("العداد عند التعبئة", "fK", "", "text", `inputmode="numeric" autocomplete="off"${M.cur ? ` placeholder="آخر قراءة ${num(M.cur.km)}"` : ""}`)}
 ${sel("نوع الوقود", "fT", s.fuelType || "91", Object.entries(FUELS).map(([k, v]) => [k, v.name + (k === "91" ? " (أخضر)" : k === "95" ? " (أحمر)" : "")]))}
-${f("سعر اللتر (ر.س)", "fP", priceOf(s, s.fuelType || "91") || "", "number", 'inputmode="decimal" step="0.01" oninput="fcalc(\'L\')"')}
-${f("اللترات", "fL", "", "number", 'inputmode="decimal" step="0.01" oninput="fcalc(\'L\')"')}
-${f("أو المبلغ (ر.س)", "fA2", "", "number", 'inputmode="decimal" step="0.01" oninput="fcalc(\'A\')"')}
+${f("سعر اللتر (ر.س)", "fP", priceOf(s, s.fuelType || "91") || "", "text", 'inputmode="decimal" autocomplete="off" oninput="fcalc(\'L\')"')}
+${f("اللترات", "fL", "", "text", 'inputmode="decimal" autocomplete="off" oninput="fcalc(\'L\')"')}
+${f("أو المبلغ (ر.س)", "fA2", "", "text", 'inputmode="decimal" autocomplete="off" oninput="fcalc(\'A\')"')}
 <label><span>تعبئة كاملة للخزان</span><input id="fF" type="checkbox" checked style="width:24px;height:24px;accent-color:${s.car.band || RED}"></label>
 <div style="padding:4px 14px 12px"><a href="#" class="go2" onclick="return fuel()">سجّلت التعبئة</a></div></div>
 <div class="note">كل تعبئة تحتفظ بسعرها وقتها، فتغيير السعر لاحقًا لا يغيّر الحسابات القديمة. الاستهلاك يُحسب بين تعبئتين كاملتين. التعبئة تحدّث العداد أيضًا.</div>
@@ -1131,13 +1132,15 @@ for(let i=0;i<6;i++){const e=$('dr'+i);let t;e.addEventListener('scroll',()=>{cl
 let TYPED='';function key(k){if(k==='C'){TYPED='';setOdo(0,true)}else if(k==='⌫'){TYPED=String(TOUCH?ODO:'').slice(0,-1);setOdo(+TYPED||0,true)}else{TYPED=(TOUCH?String(ODO):'')+k;if(TYPED.length>7)return false;setOdo(+TYPED,true)}return false}
 function mode(m){MODE=m;$('mech').style.display=m==='mech'?'':'none';$('digital').style.display=m==='digital'?'':'none';$('swM').className=m==='mech'?'on':'';$('swD').className=m==='digital'?'on':'';if(m==='mech')drumsFrom(ODO);return false}
 mode(MODE);setOdo(ODO,false);
-function fcalc(w){const p=+$('fP').value||0;if(!p)return;if(w==='L'&&$('fL').value)$('fA2').value=(+$('fL').value*p).toFixed(2);else if(w==='A'&&$('fA2').value)$('fL').value=(+$('fA2').value/p).toFixed(2)}
+// يقبل الأرقام العربية (٠-٩) والفارسية والفاصلة العشرية العربية أو الإنجليزية
+function N(v){v=String(v==null?'':v).replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).replace(/[۰-۹]/g,d=>d.charCodeAt(0)-1776).replace(/[٫,،]/g,'.').replace(/[٬\\s]/g,'').replace(/[^0-9.]/g,'');const p=v.split('.');if(p.length>2)v=p.shift()+'.'+p.join('');return v===''?NaN:Number(v)}
+function fcalc(w){const p=N($('fP').value)||0;if(!p)return;if(w==='L'&&$('fL').value)$('fA2').value=(N($('fL').value)*p).toFixed(2);else if(w==='A'&&$('fA2').value)$('fL').value=(N($('fA2').value)/p).toFixed(2)}
 const PRICES=${JSON.stringify(s.fuelPrices || {})};$('fT').addEventListener('change',()=>{const p=PRICES[$('fT').value];$('fP').value=p||'';fcalc('L')});
-function fuel(){location.href='car://fuel/'+encodeURIComponent(JSON.stringify({type:$('fT').value,d:$('fD').value,km:+$('fK').value,price:+$('fP').value,L:+$('fL').value,amount:+$('fA2').value,full:$('fF').checked}));return false}
+function fuel(){location.href='car://fuel/'+encodeURIComponent(JSON.stringify({type:$('fT').value,d:$('fD').value,km:N($('fK').value.replace(/[,،٫٬.]/g,'')),price:N($('fP').value),L:N($('fL').value),amount:N($('fA2').value),full:$('fF').checked}));return false}
 function rec(){const k=[...document.querySelectorAll('.sk:checked')].map(e=>e.value);if(!k.length){alert('حدّد بندًا واحدًا على الأقل');return false}location.href='car://svc/'+encodeURIComponent(JSON.stringify({keys:k,place:$('rP').value,cost:$('rC').value}));return false}
 function pick(w,src){location.href='car://pick/'+w+'/'+src;return false}
 function addLog(){const d=document.createElement('div');d.className='lg';d.innerHTML='<div class="lh"><b>صيانة جديدة</b><span></span><a href="#" onclick="this.closest(\\'.lg\\').remove();return false">حذف</a></div><div class="row2"><input class="ld2" type="date" value="${today}"><input class="lk2" placeholder="العداد" inputmode="numeric"></div><div class="row2" style="margin-top:6px"><input class="lp" placeholder="المكان"><input class="lc" placeholder="التكلفة" inputmode="decimal"></div><input class="lt" type="hidden" value="other">';$('log').appendChild(d)}
-function go(){const n=v=>v===''||v==null?null:Number(String(v).replace(/[^0-9.]/g,''));
+function go(){const n=v=>{const x=N(v);return isNaN(x)?null:x};
 const o={odoKm:n($('odoKm').value),odoD:$('odoD').value,odo:[...document.querySelectorAll('.od')].map(e=>({d:e.dataset.d,km:+e.dataset.k})),
 svc:Object.fromEntries([...document.querySelectorAll('.sK')].map(e=>{const k=e.dataset.k,q=c=>document.querySelector(c+'[data-k="'+k+'"]');return[k,{lastKm:n(e.value),lastDate:q('.sD').value||null,every:n(q('.sE').value),def:+q('.sE').dataset.def}]})),
 bat:$('bI')?$('bI').value:null,info:$('info')?$('info').value:null,fuelType:$('fT').value,tank:n($('fTank').value),fuelPrice:n($('fP').value),
