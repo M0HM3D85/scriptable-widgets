@@ -4,7 +4,7 @@
 // سيارتي — الوثائق والزيت والمخالفات. البيانات في iCloud (my-car.json) وتُعدّل من داخل التطبيق.
 // صورة السيارة والشعار يختارهما المستخدم من شاشة البيانات (my-car-car.png و my-car-logo.png).
 const RED = "#EB0A1E", INK = "#F5F4F0", MUT = 0.55, GRN = "#4ADE80", AMB = "#F5B84B", BAD = "#FF5A5F";
-const VERSION = "2.3.5";
+const VERSION = "2.3.6";
 // النسخة الخاصة تتحدّث عبر المزامنة من GitHub؛ العامة تتحدّث ذاتيًا (build_public.py يبدّل السطر التالي)
 const PROFILE = "generic", SELF_UPDATE = true;
 const REPO_RAW = "https://raw.githubusercontent.com/M0HM3D85/scriptable-widgets/main/my-car/";
@@ -1082,14 +1082,14 @@ ${odoRows ? `<div class="note">آخر القراءات</div><div class="g" id="o
 <h3 id="fuel">البنزين${FU.kml ? ` · ${kmlTxt(FU.kml)} كم/لتر` : ""}</h3>${msg && focus === "fuel" ? `<div class="msg">${esc(msg)}</div>` : ""}
 <div class="g">
 ${f("التاريخ", "fD", today)}
-${f("العداد عند التعبئة", "fK", "", "text", `inputmode="numeric" autocomplete="off"${M.cur ? ` placeholder="آخر قراءة ${num(M.cur.km)}"` : ""}`)}
+${f("العداد عند التعبئة", "fK", "", "text", `inputmode="numeric" autocomplete="off" oninput="this.dataset.own=this.value?'1':''"${M.cur ? ` placeholder="آخر قراءة ${num(M.cur.km)}"` : ""}`)}
 ${sel("نوع الوقود", "fT", s.fuelType || "91", Object.entries(FUELS).map(([k, v]) => [k, v.name + (k === "91" ? " (أخضر)" : k === "95" ? " (أحمر)" : "")]))}
 ${f("سعر اللتر (ر.س)", "fP", priceOf(s, s.fuelType || "91") || "", "text", 'inputmode="decimal" autocomplete="off" oninput="fcalc(\'L\')"')}
 ${f("اللترات", "fL", "", "text", 'inputmode="decimal" autocomplete="off" oninput="fcalc(\'L\')"')}
 ${f("أو المبلغ (ر.س)", "fA2", "", "text", 'inputmode="decimal" autocomplete="off" oninput="fcalc(\'A\')"')}
 <label><span>تعبئة كاملة للخزان</span><input id="fF" type="checkbox" checked style="width:24px;height:24px;accent-color:${s.car.band || RED}"></label>
 <div style="padding:4px 14px 12px"><a href="#" class="go2" onclick="return fuel()">سجّلت التعبئة</a></div></div>
-<div class="note">كل تعبئة تحتفظ بسعرها وقتها، فتغيير السعر لاحقًا لا يغيّر الحسابات القديمة. الاستهلاك يُحسب بين تعبئتين كاملتين. التعبئة تحدّث العداد أيضًا.</div>
+<div class="note">العداد يكفي إدخاله مرة واحدة: إذا حرّكت عداد المسافة أعلى الصفحة تمتلئ خانة «العداد عند التعبئة» تلقائيًا. كل تعبئة تحتفظ بسعرها وقتها، فتغيير السعر لاحقًا لا يغيّر الحسابات القديمة. الاستهلاك يُحسب بين تعبئتين كاملتين. التعبئة تحدّث العداد أيضًا.</div>
 ${undoFor(s, "fuel") ? `<a class="add" href="car://undo">تراجع عن آخر تعبئة ↶</a>` : ""}
 ${fRows ? `<div class="note">آخر التعبئات</div><div class="g">${fRows}</div>` : ""}
 <div class="g" style="margin-top:10px">${f("سعة الخزان (لتر)", "fTank", s.tank || "", "number")}</div>
@@ -1123,7 +1123,7 @@ const $=id=>document.getElementById(id);
 const PL=${JSON.stringify(PL)};function autoEn(){$('pE').value=[...$('pA').value.replace(/[\\sـ]/g,'')].map(c=>PL[c]||'').reverse().join('')}
 const PREV=${R.length ? R[0].km : "null"};let ODO=${R.length ? R[0].km : 0},TOUCH=false,MODE='${s.car.odoStyle === "digital" ? "digital" : "mech"}';
 const fmt=n=>Number(n).toLocaleString('en-US');
-function setOdo(n,touch){ODO=Math.max(0,Math.min(9999999,Math.round(n)||0));if(touch)TOUCH=true;$('odoKm').value=TOUCH&&ODO!==PREV?ODO:'';$('lcdv').textContent=fmt(ODO);
+function setOdo(n,touch){ODO=Math.max(0,Math.min(9999999,Math.round(n)||0));if(touch)TOUCH=true;$('odoKm').value=TOUCH&&ODO!==PREV?ODO:'';const fk=$('fK');if(fk&&TOUCH&&fk.dataset.own!=='1')fk.value=ODO!==PREV?ODO:'';$('lcdv').textContent=fmt(ODO);
  $('diff').innerHTML=!TOUCH?(PREV!=null?'القراءة الحالية '+fmt(PREV)+' كم · غيّرها لإضافة قراءة جديدة':'أدخل قراءة العداد'):(PREV!=null?'القراءة السابقة '+fmt(PREV)+' · الفرق <b>'+(ODO-PREV>=0?'+':'')+fmt(ODO-PREV)+' كم</b>':'القراءة الجديدة <b>'+fmt(ODO)+' كم</b>')}
 function drumsFrom(n){const d=String(n).padStart(6,'0').slice(-6);for(let i=0;i<6;i++){const e=$('dr'+i);e.dataset.lock=1;e.scrollTop=(10+ +d[i])*50;setTimeout(()=>e.dataset.lock=0,80)}}
 function readDrums(){let v='';for(let i=0;i<6;i++){const e=$('dr'+i);v+=Math.round(e.scrollTop/50)%10}return +v}
@@ -1136,7 +1136,7 @@ mode(MODE);setOdo(ODO,false);
 function N(v){v=String(v==null?'':v).replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).replace(/[۰-۹]/g,d=>d.charCodeAt(0)-1776).replace(/[٫,،]/g,'.').replace(/[٬\\s]/g,'').replace(/[^0-9.]/g,'');const p=v.split('.');if(p.length>2)v=p.shift()+'.'+p.join('');return v===''?NaN:Number(v)}
 function fcalc(w){const p=N($('fP').value)||0;if(!p)return;if(w==='L'&&$('fL').value)$('fA2').value=(N($('fL').value)*p).toFixed(2);else if(w==='A'&&$('fA2').value)$('fL').value=(N($('fA2').value)/p).toFixed(2)}
 const PRICES=${JSON.stringify(s.fuelPrices || {})};$('fT').addEventListener('change',()=>{const p=PRICES[$('fT').value];$('fP').value=p||'';fcalc('L')});
-function fuel(){location.href='car://fuel/'+encodeURIComponent(JSON.stringify({type:$('fT').value,d:$('fD').value,km:N($('fK').value.replace(/[,،٫٬.]/g,'')),price:N($('fP').value),L:N($('fL').value),amount:N($('fA2').value),full:$('fF').checked}));return false}
+function fuel(){location.href='car://fuel/'+encodeURIComponent(JSON.stringify({type:$('fT').value,d:$('fD').value,km:($('fK').value?N($('fK').value.replace(/[,،٫٬.]/g,'')):(TOUCH&&ODO!==PREV?ODO:NaN)),price:N($('fP').value),L:N($('fL').value),amount:N($('fA2').value),full:$('fF').checked}));return false}
 function rec(){const k=[...document.querySelectorAll('.sk:checked')].map(e=>e.value);if(!k.length){alert('حدّد بندًا واحدًا على الأقل');return false}location.href='car://svc/'+encodeURIComponent(JSON.stringify({keys:k,place:$('rP').value,cost:$('rC').value}));return false}
 function pick(w,src){location.href='car://pick/'+w+'/'+src;return false}
 function addLog(){const d=document.createElement('div');d.className='lg';d.innerHTML='<div class="lh"><b>صيانة جديدة</b><span></span><a href="#" onclick="this.closest(\\'.lg\\').remove();return false">حذف</a></div><div class="row2"><input class="ld2" type="date" value="${today}"><input class="lk2" placeholder="العداد" inputmode="numeric"></div><div class="row2" style="margin-top:6px"><input class="lp" placeholder="المكان"><input class="lc" placeholder="التكلفة" inputmode="decimal"></div><input class="lt" type="hidden" value="other">';$('log').appendChild(d)}
