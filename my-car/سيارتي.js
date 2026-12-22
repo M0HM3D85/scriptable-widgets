@@ -4,7 +4,7 @@
 // سيارتي — الوثائق والزيت والمخالفات. البيانات في iCloud (my-car.json) وتُعدّل من داخل التطبيق.
 // صورة السيارة والشعار يختارهما المستخدم من شاشة البيانات (my-car-car.png و my-car-logo.png).
 const RED = "#EB0A1E", INK = "#F5F4F0", MUT = 0.55, GRN = "#4ADE80", AMB = "#F5B84B", BAD = "#FF5A5F";
-const VERSION = "2.3.2";
+const VERSION = "2.3.3";
 // النسخة الخاصة تتحدّث عبر المزامنة من GitHub؛ العامة تتحدّث ذاتيًا (build_public.py يبدّل السطر التالي)
 const PROFILE = "generic", SELF_UPDATE = true;
 const REPO_RAW = "https://raw.githubusercontent.com/M0HM3D85/scriptable-widgets/main/my-car/";
@@ -282,11 +282,16 @@ function recordFuel(s, o, today) {
   if (!(km > 0) || !(L > 0)) return "أدخل العداد وعدد اللترات أو المبلغ";
   if (L > 200) return "عدد اللترات غير منطقي";
   const d = /^\d{4}-\d{2}-\d{2}$/.test(o.d || "") ? o.d : iso(today);
+  // العداد يجب أن يتقدّم عن آخر قراءة وآخر تعبئة قبل هذا التاريخ
+  const before = [...s.odo.filter((r) => r.d <= d).map((r) => +r.km), ...(s.fuel || []).filter((f) => f.d <= d).map((f) => +f.km)];
+  const last = before.length ? Math.max(...before) : 0;
+  if (km <= last) return km === last ? `العداد ${num(km)} هو نفس آخر قراءة. اكتب قراءة العداد الآن عند التعبئة.` : `العداد ${num(km)} أقل من آخر قراءة (${num(last)}).`;
+  if (last && km - last > 6000) return `الفرق عن آخر قراءة ${num(km - last)} كم، تأكد من الرقم.`;
   s.undo = { kind: "fuel", prevFuel: JSON.stringify(s.fuel || []), prevOdo: JSON.stringify(s.odo), at: Date.now() };
   s.fuel = [...(s.fuel || []), { d, km, L: Math.round(L * 100) / 100, price: Math.round(price * 1000) / 1000, t, full: o.full !== false }];
   if (price) s.fuelPrices = { ...(s.fuelPrices || {}), [t]: Math.round(price * 1000) / 1000 };
   s.fuelType = t;
-  s.odo = s.odo.filter((r) => r.d !== d); s.odo.push({ d, km }); // التعبئة تحدّث العداد أيضًا
+  s.odo = s.odo.filter((r) => r.d !== d || +r.km > km); if (!s.odo.some((r) => r.d === d)) s.odo.push({ d, km }); // التعبئة تحدّث العداد أيضًا
   return "";
 }
 const svcName = (k) => k === "bat12" ? "بطارية 12V" : ((SVC[PROFILE] || SVC.generic).find((x) => x.key === k) || { short: k }).short;
@@ -1076,7 +1081,7 @@ ${odoRows ? `<div class="note">آخر القراءات</div><div class="g" id="o
 <h3 id="fuel">البنزين${FU.kml ? ` · ${kmlTxt(FU.kml)} كم/لتر` : ""}</h3>${msg && focus === "fuel" ? `<div class="msg">${esc(msg)}</div>` : ""}
 <div class="g">
 ${f("التاريخ", "fD", today)}
-${f("العداد عند التعبئة", "fK", M.cur ? M.cur.km : "", "number")}
+${f("العداد عند التعبئة", "fK", "", "number", M.cur ? `placeholder="آخر قراءة ${num(M.cur.km)}"` : "")}
 ${sel("نوع الوقود", "fT", s.fuelType || "91", Object.entries(FUELS).map(([k, v]) => [k, v.name + (k === "91" ? " (أخضر)" : k === "95" ? " (أحمر)" : "")]))}
 ${f("سعر اللتر (ر.س)", "fP", priceOf(s, s.fuelType || "91") || "", "number", 'inputmode="decimal" step="0.01" oninput="fcalc(\'L\')"')}
 ${f("اللترات", "fL", "", "number", 'inputmode="decimal" step="0.01" oninput="fcalc(\'L\')"')}
