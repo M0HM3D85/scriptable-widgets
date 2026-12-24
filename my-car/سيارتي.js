@@ -4,7 +4,7 @@
 // سيارتي — الوثائق والزيت والمخالفات. البيانات في iCloud (my-car.json) وتُعدّل من داخل التطبيق.
 // صورة السيارة والشعار يختارهما المستخدم من شاشة البيانات (my-car-car.png و my-car-logo.png).
 const RED = "#EB0A1E", INK = "#F5F4F0", MUT = 0.55, GRN = "#4ADE80", AMB = "#F5B84B", BAD = "#FF5A5F";
-const VERSION = "2.3.6";
+const VERSION = "2.4.0";
 // النسخة الخاصة تتحدّث عبر المزامنة من GitHub؛ العامة تتحدّث ذاتيًا (build_public.py يبدّل السطر التالي)
 const PROFILE = "generic", SELF_UPDATE = true;
 const REPO_RAW = "https://raw.githubusercontent.com/M0HM3D85/scriptable-widgets/main/my-car/";
@@ -927,16 +927,18 @@ function build(family, s, today, view = "") {
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(",");
 function deskSummary(s, today) {
   const D = docs(s, today), M = oilModel(s, today), F = M.F, C = M.C;
-  const dl = D.map((d) => d.missing ? { n: d.name, v: "—", u: "", c: "136,136,136" } : { n: d.name, v: d.days >= 0 ? num(d.days) : "منتهٍ", u: d.days >= 0 ? "يوم" : "", c: rgb(col(d.days)) });
+  const dl = D.map((d) => d.missing ? { n: d.name, v: "—", u: "", c: "136,136,136" } : { n: d.name, v: d.days >= 0 ? num(d.days) : "منتهٍ", u: d.days >= 0 ? "يوم" : "", c: rgb(col(d.days)), p: Math.round((1 - d.frac) * 100) / 100 });
   const fines = s.fines.count || 0;
-  const sv = (M.S || []).filter((x) => !x.hide).slice(0, 4).map((x) => ({ n: x.name, l: x.label, c: rgb(STC[x.st]) }));
+  const sv = (M.S || []).filter((x) => !x.hide).slice(0, 5).map((x) => ({ n: x.name, l: x.wl || x.label, c: rgb(STC[x.st]) }));
+  const AD = "٠١٢٣٤٥٦٧٨٩", c = s.car;
   const kmlC = F.kml && F.ref ? (F.kml >= F.ref * 0.95 ? GRN : F.kml >= F.ref * 0.8 ? AMB : BAD) : INK;
   return {
     v: 1, name: s.car.name || "", year: ((s.car.sub || "").match(/\d{4}/) || [""])[0], band: rgb(s.car.band || RED),
+    sub: c.sub || "", plate: { ar: c.plateAr || "", num: c.plateNum || "", numAr: String(c.plateNum || "").replace(/\d/g, (x) => AD[x]), en: String(c.plateEn || "").split("").join(" ") },
     odo: M.cur ? num(M.cur.km) : "—", odoAgo: M.cur ? agoText(M.ago) : "",
     docs: dl, fines: fines ? `${fines} ${fines === 1 ? "مخالفة" : "مخالفات"}` : "لا مخالفات", finesC: rgb(fines ? BAD : GRN),
     due: M.due || 0, svc: sv,
-    fuel: { type: fuelOf(F.type).big, typeS: fuelOf(F.type).sub, typeC: rgb(fuelOf(F.type).c), typeInk: rgb(fuelOf(F.type).ink), kml: kmlTxt(F.kml), kmlC: rgb(kmlC), ref: F.ref ? kmlTxt(F.ref) : "", month: money(F.month), ckm: F.ckm ? (Math.round(F.ckm * 100) / 100).toFixed(2) : "—", range: F.range ? num(F.range) : "—", price: F.price ? F.price.toFixed(2) : "" },
+    fuel: { type: fuelOf(F.type).big, typeS: fuelOf(F.type).sub, typeC: rgb(fuelOf(F.type).c), typeInk: rgb(fuelOf(F.type).ink), kml: kmlTxt(F.kml), kmlC: rgb(kmlC), ref: F.ref ? kmlTxt(F.ref) : "", month: money(F.month), ckm: F.ckm ? (Math.round(F.ckm * 100) / 100).toFixed(2) : "—", range: F.range ? num(F.range) : "—", price: F.price ? F.price.toFixed(2) : "", note: F.kml ? `آخر تعبئة ${kmlTxt(F.lastKml)} كم/لتر` : F.F.length ? "يظهر بعد التعبئة الكاملة القادمة" : "سجّل أول تعبئة كاملة" },
     cost: { total: num(C.total), ckm: C.ckm ? (Math.round(C.ckm * 100) / 100).toFixed(2) : "—" },
   };
 }
