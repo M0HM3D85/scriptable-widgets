@@ -1,5 +1,5 @@
 // ===================== الإعدادات الافتراضية =====================
-const VERSION = "1.0.0"
+const VERSION = "1.1.0"
 const DEF = {
   v: 1,
   loc: null, // {lat, lng, at, name}
@@ -9,7 +9,7 @@ const DEF = {
     pray: 10, window: 30,
     notify: { am: true, pm: true, prayer: true, sleep: true },
     amAfter: 15, pmAfter: 15, sleepAt: "", // "23:00" أو فارغ = مع وضع النوم فقط
-    tasbeeh: { t: 0, n: 33 },
+    tasbeeh: { t: 0, n: 33 }, font: "DecoTypeNaskh", spacing: 5,
   },
   prog: {}, log: {}, manual: null, tasbeeh: { c: 0, day: "" }, notifAt: 0, notifSig: "", lastDone: null,
 }
@@ -228,32 +228,83 @@ async function pickCity(s) {
   s.loc = { lat: CITIES[i][1], lng: CITIES[i][2], at: Date.now(), name: CITIES[i][0], auto: false }; return true
 }
 
-// ===================== الويدجت =====================
+// ===================== الويدجت (تصميم زلّيج) =====================
+// تدرّج رأس كل قسم: [من، إلى] — والخلفية الفاتحة/الداكنة للجسم ولون الحبر
+const ZL = {
+  wake: { g: ["#D9794A", "#A9442A"], ink: "#4A1F10", inkD: "#F8DFD3", soft: "#FBE5DA", softD: "#3A211A", acc: "#B9502A", accD: "#EF9068", tint: "#FCEEE6", tintD: "#1F1411" },
+  am: { g: ["#C27A12", "#9A4E1B"], ink: "#3B2A0B", inkD: "#F6E8CC", soft: "#F6E3C2", softD: "#3A2C14", acc: "#B06F12", accD: "#E9B24E", tint: "#FBF2E2", tintD: "#1E170D" },
+  prayer: { g: ["#11805F", "#0E5E73"], ink: "#0B3B2E", inkD: "#D5F1E4", soft: "#C8EBDD", softD: "#163A30", acc: "#11805F", accD: "#4EC79E", tint: "#EAF5F0", tintD: "#0C1F1A" },
+  pm: { g: ["#5A4FC4", "#2E2A7A"], ink: "#25225A", inkD: "#E7E5FB", soft: "#DDDAF6", softD: "#25234A", acc: "#5A4FC4", accD: "#A79FF2", tint: "#EFEEFB", tintD: "#141327" },
+  sleep: { g: ["#2F4F86", "#16213D"], ink: "#1A2438", inkD: "#DCE3F1", soft: "#D6DEEC", softD: "#1C273B", acc: "#3D5A8E", accD: "#8EA8D8", tint: "#EDF0F6", tintD: "#0E1320" },
+  tasbeeh: { g: ["#5F6B63", "#2F3A34"], ink: "#1E1E1E", inkD: "#F2F2F2", soft: "#E3E6E4", softD: "#26302B", acc: "#4F5B54", accD: "#AEBDB3", tint: "#F3F4F3", tintD: "#121513" },
+}
+const dyn = (a, b, al = 1) => Color.dynamic(new Color(a, al), new Color(b, al))
+const Z = (sec) => { const z = ZL[sec]; return { ink: dyn(z.ink, z.inkD), sub: dyn(z.ink, z.inkD, 0.62), soft: dyn(z.soft, z.softD), acc: dyn(z.acc, z.accD), tint: dyn(z.tint, z.tintD), muted: dyn("#F1F1EF", "#2A2A2C"), mutedInk: dyn("#5F5E5A", "#B4B2A9"), white: new Color("#FFFFFF"), z } }
+const FONTS = [["", "خط النظام"], ["DecoTypeNaskh", "النسخ"], ["GeezaPro", "جيزة"], ["AlNile", "النيل"], ["Damascus", "دمشق"]]
+const SPACING = [[0, "عادي"], [5, "متوسط"], [10, "واسع"]]
+let FONT_NAME = ""
+function F(size, weight) {
+  if (FONT_NAME) { try { return new Font(FONT_NAME, size) } catch (e) { } }
+  return weight === "bold" ? Font.boldSystemFont(size) : weight === "medium" ? Font.mediumSystemFont(size) : Font.systemFont(size)
+}
+const UIF = (size, weight) => weight === "bold" ? Font.boldSystemFont(size) : weight === "medium" ? Font.mediumSystemFont(size) : Font.systemFont(size)
 function txt(p, t, size, color, weight, opts = {}) {
-  const x = p.addText(String(t)); x.font = weight === "bold" ? Font.boldSystemFont(size) : weight === "medium" ? Font.mediumSystemFont(size) : Font.systemFont(size)
+  const x = p.addText(String(t)); x.font = opts.zikr ? F(size, weight) : UIF(size, weight)
   x.textColor = color; if (opts.lines != null) x.lineLimit = opts.lines; x.minimumScaleFactor = opts.min || 0.75
   if (opts.right) x.rightAlignText(); if (opts.center) x.centerAlignText(); return x
 }
 function row(p, sp = 6) { const r = p.addStack(); r.layoutHorizontally(); r.centerAlignContent(); r.spacing = sp; return r }
 function colm(p, sp = 0) { const r = p.addStack(); r.layoutVertically(); r.spacing = sp; return r }
 function sym(p, name, size, color) { const sf = SFSymbol.named(name) || SFSymbol.named("circle"); sf.applyFont(Font.mediumSystemFont(size)); const im = p.addImage(sf.image); im.imageSize = new Size(size, size); im.tintColor = color; return im }
-function btn(p, id, label, o) {
-  const b = row(p, 4); b.setPadding(o.pad ?? 6, o.padH ?? 10, o.pad ?? 6, o.padH ?? 10); b.cornerRadius = o.r ?? 14; b.backgroundColor = o.bg
-  if (o.size) b.size = o.size
-  if (o.sym) sym(b, o.sym, o.symSize || 13, o.fg)
-  if (o.text) txt(b, o.text, o.fs || 12, o.fg, "medium", { lines: 1, min: 0.6 })
-  b.setAction(label, { id }); return b
-}
+function chip(p, t, bg, fg, o = {}) { const c = row(p, 3); c.setPadding(4, 7, 4, 7); c.cornerRadius = 8; c.backgroundColor = bg; txt(c, t, o.fs || 10, fg, o.w || "medium", { lines: 1, min: 0.7 }); if (o.id) c.setAction(o.label || t, { id: o.id }); return c }
+function iconBtn(p, id, label, symName, z, d) { const b = row(p, 0); b.size = new Size(d, d); b.cornerRadius = d * 0.3; b.backgroundColor = z.soft; b.addSpacer(); sym(b, symName, 16, z.acc); b.addSpacer(); b.setAction(label, { id }); return b }
 const fmt = (n) => String(n)
-const fsz = (t, a) => { const n = String(t).length; return n < 40 ? a[0] : n < 110 ? a[1] : n < 220 ? a[2] : a[3] }
+const plain = (t) => String(t).replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u08D3-\u08FF\u0640]/g, "")
+// ---------- رسومات ----------
+function hexRGB(h) { h = h.replace("#", ""); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) }
+function mix(a, b, t) { const A = hexRGB(a), B = hexRGB(b); return "#" + A.map((x, i) => Math.round(x + (B[i] - x) * t).toString(16).padStart(2, "0")).join("") }
+function headerImage(z, w, h, prog) {
+  const d = new DrawContext(); d.size = new Size(w, h); d.opaque = false; d.respectScreenScale = true
+  const N = 48; for (let i = 0; i < N; i++) { d.setFillColor(new Color(mix(z.g[1], z.g[0], i / (N - 1)))); d.fillRect(new Rect((w / N) * i, 0, w / N + 1, h)) }
+  // زخرفة زلّيج: نجمة ثمانية مكررة
+  d.setStrokeColor(new Color("#FFFFFF", 0.13)); d.setLineWidth(1)
+  const S = 30
+  for (let x = -S; x < w + S; x += S) for (let y = -S / 2; y < h + S; y += S) starPath(d, x + S / 2, y + S / 2, 7, false)
+  return d.getImage()
+}
+function starPath(d, cx, cy, r, fill) {
+  for (const rot of [0, Math.PI / 4]) {
+    const p = new Path(), pts = [0, 1, 2, 3].map((k) => { const a = rot + Math.PI / 4 + (k * Math.PI) / 2; return new Point(cx + r * Math.SQRT2 * Math.cos(a), cy + r * Math.SQRT2 * Math.sin(a)) })
+    p.addLines(pts); p.closeSubpath(); d.addPath(p); if (fill) d.fillPath(); else d.strokePath()
+  }
+}
+function starImage(size, stroke, fillC) { const d = new DrawContext(); d.size = new Size(size, size); d.opaque = false; d.respectScreenScale = true; const r = size * 0.33; if (fillC) { d.setFillColor(fillC); starPath(d, size / 2, size / 2, r, true) } if (stroke) { d.setStrokeColor(stroke); d.setLineWidth(1); starPath(d, size / 2, size / 2, r, false) } return d.getImage() }
+function lineImage(w, h, col, v) { const d = new DrawContext(); d.size = new Size(w, h); d.opaque = false; d.respectScreenScale = true; d.setFillColor(col[0]); const p = new Path(); p.addRoundedRect(new Rect(0, 0, w, h), h / 2, h / 2); d.addPath(p); d.fillPath(); if (v > 0) { const ww = Math.max(h, w * Math.min(1, v)); const q = new Path(); q.addRoundedRect(new Rect(w - ww, 0, ww, h), h / 2, h / 2); d.setFillColor(col[1]); d.addPath(q); d.fillPath() } return d.getImage() }
+function fillImage(v, bgHex, fgHex) { const d = new DrawContext(); d.size = new Size(200, 10); d.opaque = true; d.setFillColor(new Color(bgHex)); d.fillRect(new Rect(0, 0, 200, 10)); d.setFillColor(new Color(fgHex)); const ww = 200 * Math.min(1, v); d.fillRect(new Rect(200 - ww, 0, ww, 10)); return d.getImage() }
+function divider(p, z, w) { const r = row(p, 6); const a = r.addImage(starImage(10, null, z.accRaw)); a.imageSize = new Size(9, 9); const l = r.addImage(lineImage(260, 2, [z.lineRaw, z.lineRaw], 0)); l.imageSize = new Size(w - 40, 1); l.resizable = true; const b = r.addImage(starImage(10, null, z.accRaw)); b.imageSize = new Size(9, 9); return r }
+// ---------- النص مع تباعد الأسطر ----------
+function widgetWidth(fam) { const sw = Device.screenSize().width; const large = sw <= 375 ? 329 : sw <= 393 ? 338 : sw <= 402 ? 345 : 364; return fam === "extraLarge" ? large + 4 : large }
+function zikrBlock(p, t, fs, z, maxLines, availW, gap) {
+  if (!gap) { const rr = row(p, 0); rr.addSpacer(); txt(rr, t, fs, z.ink, "medium", { zikr: 1, lines: maxLines, min: 0.5, right: true }); return }
+  const per = Math.max(8, Math.floor(availW / (fs * 0.47))), words = String(t).split(/\s+/), lines = []
+  let cur = ""
+  for (const wd of words) { const nx = cur ? cur + " " + wd : wd; if (plain(nx).length > per && cur) { lines.push(cur); cur = wd } else cur = nx }
+  if (cur) lines.push(cur)
+  if (lines.length > maxLines) return zikrBlock(p, t, fs, z, maxLines, availW, 0)
+  const box = colm(p, gap)
+  for (const x of lines) { const rr = row(box, 0); rr.addSpacer(); txt(rr, x, fs, z.ink, "medium", { zikr: 1, lines: 1, min: 0.8, right: true }) }
+}
+const fsz = (t, a) => { const n = plain(t).length; return n < 25 ? a[0] : n < 80 ? a[1] : n < 170 ? a[2] : a[3] }
+
 function render(s, ctx, fam) {
-  const sec = ctx.sec, c = C(sec), w = new ListWidget(); w.backgroundColor = c.bg
+  FONT_NAME = s.set.font || ""
+  const sec = ctx.sec, z = Z(sec), w = new ListWidget()
+  z.accRaw = new Color(Device.isUsingDarkAppearance() ? z.z.accD : z.z.acc); z.lineRaw = new Color(Device.isUsingDarkAppearance() ? z.z.accD : z.z.acc, 0.35)
+  const grad = new LinearGradient(); grad.colors = [dyn("#FFFFFF", z.z.tintD), z.tint]; grad.locations = [0, 1]; w.backgroundGradient = grad
   const P = ctx.needLoc ? { i: 0, c: 0 } : getProg(s, ctx), L = items(s, ctx)
   const it = L[Math.min(P.i || 0, L.length - 1)], done = !!P.done
   const title = sec === "prayer" ? "بعد صلاة " + (ctx.prayer === "dhuhr" && new Date().getDay() === 5 ? "الجمعة" : PRAYERS[ctx.prayer]) : SEC[sec].name
-  const pos = sec === "tasbeeh" ? "" : Math.min((P.i || 0) + 1, L.length) + "/" + L.length
-  const isQ = it && it.q
-  const pages = isQ ? qPages(it.q, PAGE_BUDGET) : null
+  const isQ = it && it.q, pages = isQ ? qPages(it.q, PAGE_BUDGET) : null
   const need = it ? (isQ ? pages.length : it.n) : 0, got = isQ ? (P.pg || 0) : P.c || 0
   w.refreshAfterDate = nextRefresh(s, ctx)
 
@@ -262,123 +313,129 @@ function render(s, ctx, fam) {
   if (fam === "accessoryCircular") {
     const g = w.addProgress ? w.addProgress(need ? (got / need) * 100 : 0, { style: "circular", thickness: 5, progressColor: Color.white(), trackColor: new Color("#FFFFFF", 0.25) }) : w.addStack()
     g.layoutVertically(); g.centerAlignContent(); txt(g, done ? "✓" : fmt(got), 15, Color.white(), "bold", { center: true }); if (!done && need) txt(g, "/" + need, 8, Color.white(), "", { center: true })
-    if (g.setAction) g.setAction("عدّ مرة", { id: "tap" }); return w
+    return w
   }
   if (fam === "accessoryRectangular") {
-    const top = row(w, 4); txt(top, done ? "✓ تمّت" : (it.free ? got : got + "/" + need), 11, Color.white(), "bold"); top.addSpacer(); txt(top, title, 11, Color.white(), "medium", { lines: 1 })
+    const top = row(w, 4); txt(top, done ? "✓ تمّت" : (it.free ? got : (P.i || 0) + 1 + "/" + L.length), 11, Color.white(), "bold"); top.addSpacer(); txt(top, title, 11, Color.white(), "medium", { lines: 1 })
     txt(w, done ? "اكتمل الورد، تقبّل الله" : isQ ? "سورة " + pages[P.pg || 0].name : it.t, 12, Color.white(), "", { lines: 2, min: 0.6, right: true })
     return w
   }
-  w.setPadding(fam === "small" ? 12 : 14, 14, fam === "small" ? 12 : 14, 14)
-
+  // ---------- الصغير والمتوسط: ملاحظة ----------
+  if (fam === "small" || fam === "medium") {
+    const hg = new LinearGradient(); hg.colors = [new Color(z.z.g[0]), new Color(z.z.g[1])]; hg.locations = [0, 1]; hg.startPoint = new Point(1, 0); hg.endPoint = new Point(0, 1); w.backgroundGradient = hg
+    w.setPadding(12, 14, 12, 14); w.addSpacer()
+    const r0 = row(w, 0); r0.addSpacer(); const st = r0.addImage(starImage(40, new Color("#FFFFFF", 0.9), new Color("#FFFFFF", 0.15))); st.imageSize = new Size(34, 34); r0.addSpacer()
+    w.addSpacer(6)
+    const r1 = row(w, 0); r1.addSpacer(); txt(r1, "أذكاري", 14, Color.white(), "bold"); r1.addSpacer()
+    const r2 = row(w, 0); r2.addSpacer(); txt(r2, "استخدم الحجم الكبير أو الأكبر لعرض أوضح", 11, new Color("#FFFFFF", 0.85), "", { lines: 2, center: true }); r2.addSpacer()
+    w.addSpacer(); return w
+  }
+  const XL = fam === "extraLarge", W = widgetWidth(fam)
+  w.setPadding(0, 0, 0, 0)
   // ---------- الرأس ----------
-  const head = row(w, 6)
-  if (pos && fam !== "small") txt(head, pos, 11, c.sub, "medium", { lines: 1 })
-  if (ctx.late && fam !== "small") txt(head, "· متأخر", 10, c.sub, "", { lines: 1 })
+  const hh = XL ? 92 : 78
+  const head = colm(w, 0); head.size = new Size(W, hh); head.backgroundImage = headerImage(z.z, W, hh); head.cornerRadius = 22; head.setPadding(12, 16, 12, 16)
+  const hr = row(head, 10)
+  const nextT = nextKeyTime(s, ctx)
+  if (nextT) { const nb = row(hr, 0); nb.setPadding(4, 9, 4, 9); nb.cornerRadius = 10; nb.backgroundColor = new Color("#FFFFFF", 0.18); txt(nb, nextT, 11, Color.white(), "medium", { lines: 1 }) }
+  hr.addSpacer()
+  const tc = colm(hr, 1); const t1 = row(tc, 0); t1.addSpacer(); txt(t1, title, XL ? 19 : 17, Color.white(), "bold", { lines: 1, min: 0.7 }); const t2 = row(tc, 0); t2.addSpacer(); txt(t2, hijri(new Date()) + (XL && (sec === "am" || sec === "pm") ? " · " + (s.set.short ? "المختصرة" : "الكاملة") : ""), 11, new Color("#FFFFFF", 0.86), "", { lines: 1 })
+  const md = row(hr, 0); const ms = XL ? 38 : 34; md.size = new Size(ms, ms); md.backgroundImage = starImage(ms, new Color("#FFFFFF", 0.95), new Color("#FFFFFF", 0.18)); md.addSpacer(); sym(md, SEC[sec].icon, XL ? 15 : 14, Color.white()); md.addSpacer()
   head.addSpacer()
-  txt(head, title, fam === "small" ? 12 : 13, c.ac, "bold", { lines: 1, min: 0.7 })
-  sym(head, SEC[sec].icon, fam === "small" ? 12 : 13, c.ac)
-  if (fam !== "small" && sec !== "tasbeeh" && L.length > 1) { w.addSpacer(5); bar(w, done ? 1 : ((P.i || 0) + (need ? got / need : 0)) / L.length, sec, fam === "large" ? 4 : 3) }
+  if (sec !== "tasbeeh" && L.length > 1) { const pv = done ? 1 : ((P.i || 0) + (need ? got / need : 0)) / L.length; const bi = head.addImage(lineImage(300, 4, [new Color("#FFFFFF", 0.22), Color.white()], pv)); bi.imageSize = new Size(W - 32, 4); bi.resizable = true }
 
-  if (ctx.needLoc) { w.addSpacer(); txt(w, "افتح السكربت مرة واحدة لتحديد موقعك وحساب مواقيت الصلاة", 13, c.fg, "medium", { right: true, lines: 3 }); w.addSpacer(); return w }
-  if (done) return renderDone(w, s, ctx, fam, c, title)
+  const body = colm(w, 0); body.setPadding(10, 16, XL ? 12 : 10, 16)
+  if (ctx.needLoc) { body.addSpacer(); txt(body, "افتح السكربت مرة واحدة لتحديد موقعك وحساب مواقيت الصلاة", 14, z.ink, "medium", { right: true, lines: 3 }); body.addSpacer(); return w }
+  if (done) { renderDone(body, s, ctx, fam, z, title); return w }
 
+  // ملصقات
+  const cr = row(body, 6); cr.addSpacer()
+  if (it.h) chip(cr, "حصن المسلم · " + it.h, z.muted, z.mutedInk)
+  if (!it.free && need > 1 && !isQ) chip(cr, need + (need <= 10 ? (need === 2 ? " مرتان" : need <= 10 && need > 2 ? " مرات" : " مرة") : " مرة"), z.soft, z.ink)
+  if (it.note && !isQ) chip(cr, it.note, z.soft, z.ink)
+  if (sec !== "tasbeeh") chip(cr, "الذكر " + ((P.i || 0) + 1) + " من " + L.length, z.soft, z.ink)
+  // النص
   const text = isQ ? pages[P.pg || 0].t : it.t
-  const note = isQ ? "سورة " + pages[P.pg || 0].name + " · الآيات " + pages[P.pg || 0].a + "–" + pages[P.pg || 0].b : it.note || ""
+  const gap = s.set.spacing || 0
+  const short = plain(text).length < 80
+  body.addSpacer(short && !XL ? null : 10)
+  const fs = isQ ? 17 : fsz(text, XL ? [32, 22, 19, 17] : [30, 20, 17, 15])
+  zikrBlock(body, text, fs, z, isQ ? (XL ? 12 : 8) : XL ? 12 : 7, W - 32, gap)
+  if (isQ) { body.addSpacer(4); const qr = row(body, 0); qr.addSpacer(); txt(qr, "سورة " + pages[P.pg || 0].name + " · الآيات " + pages[P.pg || 0].a + "–" + pages[P.pg || 0].b + " · صفحة " + ((P.pg || 0) + 1) + " من " + pages.length, 10, z.sub, "", { lines: 1 }) }
+  body.addSpacer(short && !XL ? null : 10)
+  if (!XL) body.addSpacer()
+  // الفاصل
+  divider(body, z, W - 32); body.addSpacer(10)
+  // العداد
+  const ctr = row(body, 10)
+  if (it.once) iconBtn(ctr, "once", "اكتفيت بمرة", "1.circle", z, 48)
+  else iconBtn(ctr, "next", "تخطي", "forward.end", z, 48)
+  iconBtn(ctr, "prev", "رجوع", "arrow.uturn.backward", z, 48)
+  const tap = row(ctr, 8); tap.size = new Size(0, 48); tap.cornerRadius = 15
+  const dk = Device.isUsingDarkAppearance()
+  tap.backgroundImage = fillImage(need ? got / need : 0, dk ? z.z.softD : z.z.soft, dk ? mix(z.z.accD, z.z.softD, 0.45) : mix(z.z.acc, z.z.soft, 0.35))
+  tap.addSpacer()
+  const pill = row(tap, 0); pill.setPadding(2, 9, 2, 9); pill.cornerRadius = 8; pill.backgroundColor = dyn("#FFFFFF", "#000000", dk ? 0.35 : 1)
+  txt(pill, isQ ? ((P.pg || 0) + 1) + " / " + pages.length : it.free ? fmt(got) + (need ? " / " + need : "") : got + " / " + need, 15, z.ink, "bold", { lines: 1 })
+  txt(tap, isQ ? ((P.pg || 0) + 1 < pages.length ? "الصفحة التالية" : "تمت القراءة") : "اضغط للعدّ", 16, z.ink, "bold", { lines: 1, min: 0.7 })
+  tap.addSpacer(); tap.setAction(isQ ? "الصفحة التالية" : "عدّ مرة", { id: "tap" })
 
-  if (fam === "small") {
-    w.addSpacer(6)
-    txt(w, isQ ? (it.q === "sajda_mulk" ? "سورة السجدة والملك" : "خواتيم آل عمران") : text, isQ ? 14 : fsz(text, [17, 14, 13, 13]), c.fg, "medium", { lines: 4, min: 0.55, right: true })
-    w.addSpacer()
-    const b = row(w, 6)
-    if (isQ) { b.addSpacer(); btn(b, "qdone", "تمت القراءة", { text: "تمت ✓", bg: c.ac, fg: c.bg, fs: 13, pad: 7, padH: 16 }); b.addSpacer(); return w }
-    btn(b, "prev", "رجوع", { sym: "arrow.uturn.backward", bg: c.soft, fg: c.ac, pad: 7, padH: 7, r: 15, size: new Size(30, 30) })
-    b.addSpacer()
-    tapButton(b, it, got, need, c, 46)
-    return w
-  }
-  if (fam === "medium") {
-    w.addSpacer(6)
-    return mediumLayout(w, it, isQ, text, note, got, need, c)
-  }
-  // large
-  w.addSpacer(isQ || text.length > 200 ? 8 : null)
-  const tl = isQ ? 9 : 8
-  const r1 = row(w, 0); r1.addSpacer(); txt(r1, text, isQ ? 17 : fsz(text, [22, 19, 17, 15]), c.fg, "medium", { lines: tl, min: 0.55, right: true })
-  if (note || it.f) { w.addSpacer(4); const r2 = row(w, 0); r2.addSpacer(); txt(r2, note || it.f, 10, c.sub, "", { lines: 2, min: 0.7, right: true }) }
-  w.addSpacer()
-  const ctr = row(w, 8)
-  btn(ctr, "prev", "رجوع", { sym: "arrow.uturn.backward", bg: c.soft, fg: c.ac, size: new Size(36, 36), r: 18, pad: 9, padH: 9 })
-  ctr.addSpacer()
-  if (isQ) btn(ctr, "tap", "الصفحة التالية", { text: (P.pg || 0) + 1 < pages.length ? "التالي ‹" : "تمت ✓", bg: c.ac, fg: c.bg, fs: 15, pad: 10, padH: 26, r: 20 })
-  else tapButton(ctr, it, got, need, c, 58)
-  ctr.addSpacer()
-  if (it.once) btn(ctr, "once", "اكتفيت بمرة", { text: "مرة", bg: c.soft, fg: c.ac, size: new Size(36, 36), r: 18, pad: 6, padH: 6, fs: 11 })
-  else btn(ctr, "next", "تخطي", { sym: "forward.end", bg: c.soft, fg: c.ac, size: new Size(36, 36), r: 18, pad: 9, padH: 9 })
-  w.addSpacer(10)
-  chips(w, s, ctx, c)
+  if (XL) {
+    // التالي
+    const nx = L[(P.i || 0) + 1]
+    if (nx) {
+      body.addSpacer(12)
+      const nc = colm(body, 2); nc.setPadding(9, 12, 9, 12); nc.cornerRadius = 14; nc.borderWidth = 1; nc.borderColor = z.lineRaw
+      const a = row(nc, 0); a.addSpacer(); txt(a, "التالي · " + (nx.q ? "قراءة" : nx.n === 1 ? "مرة واحدة" : nx.n + " مرة"), 10, z.sub, "medium")
+      const b = row(nc, 0); b.addSpacer(); txt(b, nx.q ? nx.a : nx.a || nx.t, 13, z.ink, "", { zikr: 1, lines: 1, min: 0.8, right: true })
+    }
+    body.addSpacer(12); divider(body, z, W - 32); body.addSpacer(10)
+    if (ctx.T) times(body, s, ctx, z)
+    body.addSpacer()
+    chips(body, s, ctx, z)
+    const stk = streak(s); if (stk) { body.addSpacer(6); const sr = row(body, 0); sr.addSpacer(); txt(sr, "المحافظة على الصباح والمساء: " + stk + " يوم متتالٍ", 10, z.sub, ""); sr.addSpacer() }
+  } else { body.addSpacer(10); chips(body, s, ctx, z) }
   return w
 }
-// المتوسط: العداد يسارًا والنص يمينًا (ترتيب العناصر في Scriptable من اليسار)
-function mediumLayout(w, it, isQ, text, note, got, need, c) {
-  const b2 = row(w, 12); b2.topAlignContent()
-  const lft = colm(b2, 6); lft.centerAlignContent()
-  if (isQ) {
-    btn(lft, "tap", "الصفحة التالية", { text: "التالي ‹", bg: c.ac, fg: c.bg, fs: 13, pad: 8, padH: 14 })
-    btn(lft, "qdone", "تمت القراءة", { text: "تمت ✓", bg: c.soft, fg: c.ac, fs: 12, pad: 6, padH: 14 })
-  } else {
-    tapButton(lft, it, got, need, c, 56)
-    const sm = row(lft, 6)
-    btn(sm, "prev", "رجوع", { sym: "arrow.uturn.backward", bg: c.soft, fg: c.ac, size: new Size(26, 26), r: 13, pad: 6, padH: 6, symSize: 11 })
-    if (it.once) btn(sm, "once", "اكتفيت بمرة", { text: "مرة", bg: c.soft, fg: c.ac, size: new Size(26, 26), r: 13, pad: 3, padH: 3, fs: 10 })
-    else btn(sm, "next", "تخطي", { sym: "forward.end", bg: c.soft, fg: c.ac, size: new Size(26, 26), r: 13, pad: 6, padH: 6, symSize: 11 })
+function hijri(d) { try { return new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura", { weekday: "long", day: "numeric", month: "long" }).format(d) } catch (e) { return "" } }
+function nextKeyTime(s, ctx) {
+  if (!ctx.T) return ""
+  const now = new Date(), T = ctx.T
+  if (ctx.sec === "am" && now < T.sunrise) return "الشروق " + hm(T.sunrise).replace(/ ?[صم]$/, "")
+  if (ctx.sec === "pm" && now < T.maghrib) return "المغرب " + hm(T.maghrib).replace(/ ?[صم]$/, "")
+  for (const k of Object.keys(PRAYERS)) if (T[k] > now) return PRAYERS[k] + " " + hm(T[k]).replace(/ ?[صم]$/, "")
+  return ""
+}
+function times(p, s, ctx, z) {
+  const now = new Date(), T = ctx.T; let nk = Object.keys(PRAYERS).find((k) => T[k] > now)
+  const r = row(p, 5)
+  for (const k of ["isha", "maghrib", "asr", "dhuhr", "fajr"]) {
+    const on = k === nk, c = colm(r, 1); c.setPadding(5, 0, 5, 0); c.cornerRadius = 9; c.backgroundColor = on ? z.acc : z.muted; c.size = new Size(0, 40)
+    const a = row(c, 0); a.addSpacer(); txt(a, PRAYERS[k], 10, on ? Color.white() : z.mutedInk, ""); a.addSpacer()
+    const b = row(c, 0); b.addSpacer(); txt(b, hm(T[k]).replace(/ ?[صم]$/, ""), 12, on ? Color.white() : z.mutedInk, "bold"); b.addSpacer()
   }
-  const rt = colm(b2, 3)
-  const r1 = row(rt, 0); r1.addSpacer(); txt(r1, text, isQ ? 14 : fsz(text, [18, 16, 14, 14]), c.fg, "medium", { lines: 5, min: 0.45, right: true })
-  if (note) { const r2 = row(rt, 0); r2.addSpacer(); txt(r2, note, 10, c.sub, "", { lines: 1, min: 0.7, right: true }) }
-  w.addSpacer()
-  return w
 }
-function tapButton(p, it, got, need, c, d) {
-  let g
-  if (p.addProgress && need) g = p.addProgress((got / need) * 100, { style: "circular", thickness: d > 50 ? 5 : 4, progressColor: c.ac, trackColor: c.soft })
-  else { g = p.addStack(); g.cornerRadius = d / 2; g.backgroundColor = c.soft }
-  g.size = new Size(d, d); g.layoutVertically(); g.centerAlignContent()
-  const t1 = row(g, 0); t1.addSpacer(); txt(t1, fmt(got), d > 50 ? 20 : 16, c.fg, "bold", { lines: 1, min: 0.5 }); t1.addSpacer()
-  if (need) { const t2 = row(g, 0); t2.addSpacer(); txt(t2, "من " + need, 9, c.sub, "", { lines: 1, min: 0.6 }); t2.addSpacer() }
-  g.setAction("عدّ مرة", { id: "tap" })
-  return g
+function renderDone(p, s, ctx, fam, z, title) {
+  p.addSpacer()
+  const r = row(p, 0); r.addSpacer(); const im = r.addImage(starImage(60, z.accRaw, new Color(Device.isUsingDarkAppearance() ? z.z.softD : z.z.soft))); im.imageSize = new Size(56, 56); r.addSpacer()
+  p.addSpacer(8)
+  const r2 = row(p, 0); r2.addSpacer(); txt(r2, "تمّت " + title, 18, z.ink, "bold", { lines: 1, min: 0.6 }); r2.addSpacer()
+  const r3 = row(p, 0); r3.addSpacer(); txt(r3, "تقبّل الله منك", 12, z.sub, "", { lines: 1 }); r3.addSpacer()
+  p.addSpacer(12)
+  const b = row(p, 0); b.addSpacer(); chip(b, "↺  إعادة القسم", z.soft, z.ink, { id: "reset", fs: 12 }); b.addSpacer()
+  p.addSpacer()
+  if (fam === "extraLarge" && ctx.T) { times(p, s, ctx, z); p.addSpacer(10) }
+  chips(p, s, ctx, z)
 }
-function bar(w, v, sec, h) {
-  const d = new DrawContext(); d.size = new Size(300, h * 2); d.opaque = false; d.respectScreenScale = true
-  const pth = (x, ww) => { const p = new Path(); p.addRoundedRect(new Rect(x, 0, ww, h * 2), h, h); return p }
-  d.addPath(pth(0, 300)); d.setFillColor(Device.isUsingDarkAppearance() ? new Color(PAL.tasbeeh[3], 0.15) : new Color(PAL.tasbeeh[2], 0.1)); d.fillPath()
-  const ww = Math.max(h * 2, 300 * Math.max(0, Math.min(1, v)))
-  d.addPath(pth(300 - ww, ww)); d.setFillColor(new Color(PAL[sec][Device.isUsingDarkAppearance() ? 5 : 4])); d.fillPath()
-  const im = w.addImage(d.getImage()); im.imageSize = new Size(300, h); im.resizable = true
-}
-function renderDone(w, s, ctx, fam, c, title) {
-  w.addSpacer()
-  const r = row(w, 6); r.addSpacer(); sym(r, "checkmark.seal.fill", fam === "small" ? 22 : 26, c.ac); r.addSpacer()
-  w.addSpacer(6)
-  const r2 = row(w, 0); r2.addSpacer(); txt(r2, "تمّت " + title, fam === "small" ? 14 : 16, c.fg, "bold", { lines: 1, min: 0.6 }); r2.addSpacer()
-  if (fam !== "small") { const r3 = row(w, 0); r3.addSpacer(); txt(r3, "تقبّل الله منك", 12, c.sub, "", { lines: 1 }); r3.addSpacer() }
-  w.addSpacer()
-  const b = row(w, 8); b.addSpacer(); btn(b, "reset", "إعادة القسم", { text: "إعادة", sym: "arrow.counterclockwise", bg: c.soft, fg: c.ac, fs: 12 }); b.addSpacer()
-  if (fam === "large") { w.addSpacer(10); chips(w, s, ctx, c) }
-  return w
-}
-function chips(w, s, ctx, c) {
+function chips(p, s, ctx, z) {
   const dk = dayKey(new Date()), L = s.log[dk] || {}, yL = s.log[dayKey(addD(new Date(), -1))] || {}
   const pr = Object.keys((L.prayer || {})).length
   const list = [["sleep", "النوم", !!(yL.sleep && new Date().getHours() < 12) || !!L.sleep], ["pm", "المساء", !!L.pm], ["prayer", "الصلوات " + pr + "/5", pr === 5], ["am", "الصباح", !!L.am], ["wake", "الاستيقاظ", !!L.wake]]
-  const r = row(w, 5)
-  for (const [k, name, ok] of list) {
-    const on = ctx.sec === k
-    const b = btn(r, "sec:" + k, "اعرض " + SEC[k].name, { text: (ok ? "✓ " : "") + name, bg: on ? c.ac : ok ? c.soft : Color.dynamic(new Color("#000000", 0.05), new Color("#FFFFFF", 0.08)), fg: on ? c.bg : c.ac, fs: 10, pad: 5, padH: 6, r: 9 })
-  }
-  r.addSpacer(0)
+  const r = row(p, 5); r.addSpacer()
+  for (const [k, name, ok] of list) { const on = ctx.sec === k; chip(r, (ok ? "✓ " : "") + name, on ? z.acc : ok ? z.soft : z.muted, on ? Color.white() : ok ? z.ink : z.mutedInk, { id: "sec:" + k, label: "اعرض " + SEC[k].name }) }
+  r.addSpacer()
 }
+
 function nextRefresh(s, ctx) {
   const now = new Date(), cand = [new Date(now.getTime() + 60 * 60000)]
   if (s.loc) {
@@ -422,9 +479,9 @@ async function app(s) {
         const dn = new UITableRow(); dn.height = 64; dn.backgroundColor = c.bg; const dx = dn.addText("تمت القراءة ✓"); dx.centerAligned(); dx.titleFont = Font.boldSystemFont(18); dx.titleColor = c.ac
         dn.dismissOnSelect = false; dn.onSelect = () => { act(s, ctx, "qdone"); save(s); draw() }; t.addRow(dn)
       } else {
-        const body = new UITableRow(); body.height = rowH(it.t, 21); const bx = body.addText(it.t); bx.rightAligned(); bx.titleFont = Font.mediumSystemFont(21)
+        const body = new UITableRow(); body.height = rowH(it.t, 22) + (s.set.spacing || 0) * 3; FONT_NAME = s.set.font || ""; const bx = body.addText(it.t); bx.rightAligned(); bx.titleFont = F(22, "medium")
         body.dismissOnSelect = false; body.onSelect = () => { act(s, ctx, "tap"); save(s); draw() }; t.addRow(body)
-        if (it.note || it.f) { const fr = new UITableRow(); const ft = [it.note, it.f].filter(Boolean).join(" · "); fr.height = rowH(ft, 13); const fx = fr.addText(ft); fx.rightAligned(); fx.titleFont = Font.systemFont(13); fx.titleColor = c.sub; t.addRow(fr) }
+        if (it.note) { const fr = new UITableRow(); const ft = it.note; fr.height = rowH(ft, 13); const fx = fr.addText(ft); fx.rightAligned(); fx.titleFont = Font.systemFont(13); fx.titleColor = c.sub; t.addRow(fr) }
         const cr = new UITableRow(); cr.height = 120; cr.backgroundColor = c.bg
         const cx = cr.addText(it.free ? String(P.c || 0) : (P.c || 0) + " / " + it.n, it.free ? "اضغط للعدّ" + (s.set.tasbeeh.n ? " · الهدف " + s.set.tasbeeh.n : "") + " · مجموع اليوم " + (P.total || 0) : "اضغط هنا أو على النص للعدّ"); cx.centerAligned(); cx.titleFont = Font.boldSystemFont(44); cx.titleColor = c.ac; cx.subtitleColor = c.sub
         cr.dismissOnSelect = false; cr.onSelect = () => { act(s, ctx, "tap"); save(s); draw() }; t.addRow(cr)
@@ -469,6 +526,8 @@ async function settings(s) {
       ["iqama", "مدة الإقامة لكل صلاة"],
       ["notify", "التنبيهات"],
       ["sleep", "تنبيه النوم: " + (S.sleepAt || "مع وضع النوم فقط")],
+      ["font", "خط الأذكار: " + ((FONTS.find((f) => f[0] === (S.font || "")) || FONTS[0])[1])],
+      ["gap", "تباعد الأسطر في الويدجت: " + ((SPACING.find((x) => x[0] === (S.spacing || 0)) || SPACING[0])[1])],
       ["tas", "السبحة: " + TASBEEH[S.tasbeeh.t] + " · " + (S.tasbeeh.n || "بدون حد")],
       ["help", "طريقة ربط أذكار النوم بوضع النوم"],
     ]
@@ -499,6 +558,8 @@ async function settings(s) {
       const b = new Alert(); b.title = "ذكر السبحة"; TASBEEH.forEach((x) => b.addAction(x)); b.addCancelAction("إلغاء"); const j = await b.presentSheet()
       if (j >= 0) { S.tasbeeh.t = j; const c2 = new Alert(); c2.title = "الهدف"; ["33", "100", "1000", "بدون حد"].forEach((x) => c2.addAction(x)); const q = await c2.presentSheet(); S.tasbeeh.n = [33, 100, 1000, 0][q] ?? S.tasbeeh.n; s.tasbeeh.c = 0 }
     }
+    if (k === "font") { const b = new Alert(); b.title = "خط الأذكار"; b.message = "خطوط iPhone المثبتة. إن لم يتوفر خط على جهازك يظهر خط النظام."; FONTS.forEach((f) => b.addAction(f[1])); b.addCancelAction("إلغاء"); const j = await b.presentSheet(); if (j >= 0) S.font = FONTS[j][0] }
+    if (k === "gap") { const b = new Alert(); b.title = "تباعد الأسطر"; SPACING.forEach((x) => b.addAction(x[1])); b.addCancelAction("إلغاء"); const j = await b.presentSheet(); if (j >= 0) S.spacing = SPACING[j][0] }
     if (k === "help") await msg("ربط أذكار النوم بوضع النوم", "1) افتح تطبيق الاختصارات ← الأتمتة ← أتمتة جديدة.\n2) اختر «التركيز» ← «النوم» ← «عند التشغيل»، واختر «تشغيل فورًا».\n3) أضف إجراء «Run Script» من Scriptable واختر «" + Script.name() + "»، واكتب في Parameter كلمة sleep.\nعندها يصلك تنبيه أذكار النوم ويعرضها الويدجت وقت ما تبدأ النوم فعلًا.")
   }
 }
