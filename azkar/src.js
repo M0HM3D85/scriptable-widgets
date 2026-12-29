@@ -1,5 +1,5 @@
 // ===================== الإعدادات الافتراضية =====================
-const VERSION = "1.1.0"
+const VERSION = "1.1.1"
 const DEF = {
   v: 1,
   loc: null, // {lat, lng, at, name}
@@ -127,7 +127,8 @@ function context(s, now) {
 function items(s, ctx) {
   if (ctx.sec === "am" || ctx.sec === "pm") return AZKAR.ampm.filter((x) => (!x.only || x.only === ctx.sec) && (!s.set.short || x.s)).map((x) => ({ ...x, t: ctx.sec === "pm" && x.p ? x.p : x.a }))
   if (ctx.sec === "prayer") return AZKAR.prayer.filter((x) => !x.pr || x.pr.includes(ctx.prayer)).map((x) => ({ ...x, t: x.a }))
-  if (ctx.sec === "wake" || ctx.sec === "sleep") return AZKAR[ctx.sec].map((x) => ({ ...x, t: x.a }))
+  if (ctx.sec === "sleep") return AZKAR.sleep.flatMap((x) => x.rounds ? [1, 2, 3].flatMap((r) => [IKHLAS, FALAQ, NAS].map((t, j) => ({ ...x, a: t, t, n: 1, rounds: 0, note: (j === 0 ? "اجمع كفّيك وانفث فيهما · " : j === 2 ? "ثم امسح بهما جسدك · " : "") + "الجولة " + r + " من 3" }))) : [{ ...x, t: x.a }])
+  if (ctx.sec === "wake") return AZKAR.wake.map((x) => ({ ...x, t: x.a }))
   const T = s.set.tasbeeh; return [{ t: TASBEEH[T.t] || TASBEEH[0], n: T.n || 0, free: true }]
 }
 // صفحات القرآن: السجدة ثم الملك، أو خواتيم آل عمران
@@ -352,7 +353,6 @@ function render(s, ctx, fam) {
   const cr = row(body, 6); cr.addSpacer()
   if (it.h) chip(cr, "حصن المسلم · " + it.h, z.muted, z.mutedInk)
   if (!it.free && need > 1 && !isQ) chip(cr, need + (need <= 10 ? (need === 2 ? " مرتان" : need <= 10 && need > 2 ? " مرات" : " مرة") : " مرة"), z.soft, z.ink)
-  if (it.note && !isQ) chip(cr, it.note, z.soft, z.ink)
   if (sec !== "tasbeeh") chip(cr, "الذكر " + ((P.i || 0) + 1) + " من " + L.length, z.soft, z.ink)
   // النص
   const text = isQ ? pages[P.pg || 0].t : it.t
@@ -361,6 +361,7 @@ function render(s, ctx, fam) {
   body.addSpacer(short && !XL ? null : 10)
   const fs = isQ ? 17 : fsz(text, XL ? [32, 22, 19, 17] : [30, 20, 17, 15])
   zikrBlock(body, text, fs, z, isQ ? (XL ? 12 : 8) : XL ? 12 : 7, W - 32, gap)
+  if (it.note && !isQ) { body.addSpacer(6); const nr = row(body, 0); nr.addSpacer(); txt(nr, it.note, 11, z.sub, "medium", { lines: 1, min: 0.7 }) }
   if (isQ) { body.addSpacer(4); const qr = row(body, 0); qr.addSpacer(); txt(qr, "سورة " + pages[P.pg || 0].name + " · الآيات " + pages[P.pg || 0].a + "–" + pages[P.pg || 0].b + " · صفحة " + ((P.pg || 0) + 1) + " من " + pages.length, 10, z.sub, "", { lines: 1 }) }
   body.addSpacer(short && !XL ? null : 10)
   if (!XL) body.addSpacer()
@@ -372,10 +373,11 @@ function render(s, ctx, fam) {
   else iconBtn(ctr, "next", "تخطي", "forward.end", z, 48)
   iconBtn(ctr, "prev", "رجوع", "arrow.uturn.backward", z, 48)
   const tap = row(ctr, 8); tap.size = new Size(0, 48); tap.cornerRadius = 15
-  const dk = Device.isUsingDarkAppearance()
-  tap.backgroundImage = fillImage(need ? got / need : 0, dk ? z.z.softD : z.z.soft, dk ? mix(z.z.accD, z.z.softD, 0.45) : mix(z.z.acc, z.z.soft, 0.35))
+  // تعبئة التقدّم بتدرّج حادّ (يتبع الوضع الليلي تلقائيًا)
+  const v = Math.max(0, Math.min(1, need ? got / need : 0)), fillC = dyn(mix(z.z.acc, z.z.soft, 0.35), mix(z.z.accD, z.z.softD, 0.45)), tg = new LinearGradient()
+  tg.colors = [z.soft, z.soft, fillC, fillC]; tg.locations = [0, Math.max(0.0001, 1 - v), Math.max(0.0001, 1 - v), 1]; tg.startPoint = new Point(0, 0.5); tg.endPoint = new Point(1, 0.5); tap.backgroundGradient = tg
   tap.addSpacer()
-  const pill = row(tap, 0); pill.setPadding(2, 9, 2, 9); pill.cornerRadius = 8; pill.backgroundColor = dyn("#FFFFFF", "#000000", dk ? 0.35 : 1)
+  const pill = row(tap, 0); pill.setPadding(2, 9, 2, 9); pill.cornerRadius = 8; pill.backgroundColor = Color.dynamic(new Color("#FFFFFF"), new Color("#000000", 0.35))
   txt(pill, isQ ? ((P.pg || 0) + 1) + " / " + pages.length : it.free ? fmt(got) + (need ? " / " + need : "") : got + " / " + need, 15, z.ink, "bold", { lines: 1 })
   txt(tap, isQ ? ((P.pg || 0) + 1 < pages.length ? "الصفحة التالية" : "تمت القراءة") : "اضغط للعدّ", 16, z.ink, "bold", { lines: 1, min: 0.7 })
   tap.addSpacer(); tap.setAction(isQ ? "الصفحة التالية" : "عدّ مرة", { id: "tap" })
@@ -417,7 +419,7 @@ function times(p, s, ctx, z) {
 }
 function renderDone(p, s, ctx, fam, z, title) {
   p.addSpacer()
-  const r = row(p, 0); r.addSpacer(); const im = r.addImage(starImage(60, z.accRaw, new Color(Device.isUsingDarkAppearance() ? z.z.softD : z.z.soft))); im.imageSize = new Size(56, 56); r.addSpacer()
+  const r = row(p, 0); r.addSpacer(); const im = r.addImage(starImage(60, z.accRaw, new Color(z.z.acc, 0.15))); im.imageSize = new Size(56, 56); r.addSpacer()
   p.addSpacer(8)
   const r2 = row(p, 0); r2.addSpacer(); txt(r2, "تمّت " + title, 18, z.ink, "bold", { lines: 1, min: 0.6 }); r2.addSpacer()
   const r3 = row(p, 0); r3.addSpacer(); txt(r3, "تقبّل الله منك", 12, z.sub, "", { lines: 1 }); r3.addSpacer()
