@@ -1,0 +1,14 @@
+# يعيد بناء أذكاري من مصدره ويفشل إن اختلف الناتج المرفوع
+name: build-check
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 azkar/build.py
+      - run: |
+          if [ -n "$(git status --porcelain)" ]; then echo "::error::أذكاري.js يختلف عن مصدره. شغّل python3 azkar/build.py وارفع الناتج."; git status --porcelain; exit 1; fi
